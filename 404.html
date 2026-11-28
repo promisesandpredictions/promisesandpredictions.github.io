@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page not found · Promises and Predictions</title>
+  <meta name="description" content="This page could not be found on Promises and Predictions.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Promises and Predictions">
+  <meta property="og:title" content="Promises and Predictions">
+  <meta property="og:description" content="Record a promise or a prediction, then share it with a proof link that shows when it was first saved.">
+  <meta property="og:url" content="https://promisesandpredictions.github.io/">
+  <meta property="og:image" content="https://promisesandpredictions.github.io/assets/icon-1024.png">
+  <meta property="og:image:alt" content="Promises and Predictions app icon">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Promises and Predictions">
+  <meta name="twitter:description" content="Record a promise or a prediction, then share it with a proof link that shows when it was first saved.">
+  <meta name="twitter:image" content="https://promisesandpredictions.github.io/assets/icon-1024.png">
+  <meta name="theme-color" content="#FFF8F7">
+  <link rel="icon" href="/assets/favicon.ico" sizes="any">
+  <link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/assets/icon-256.png">
+  <link rel="stylesheet" href="/assets/site.css">
+  <script>
+    (function () {
+      var path = location.pathname || '';
+      var m = path.match(/^\/p\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\/?$/);
+      if (!m) return;
+      var params = new URLSearchParams(location.search);
+      params.set('id', m[1].toLowerCase());
+      var q = params.toString();
+      location.replace('/p/' + (q ? '?' + q : '') + location.hash);
+    })();
+  </script>
+</head>
+<body>
+  <div class="page">
+    <header class="brand">
+      <a class="brand-link" href="/">
+        <img src="/assets/icon-256.png" alt="" width="64" height="64">
+        <div class="titles">
+          <h1>Promises and Predictions</h1>
+          <p class="tag">Public proof of record</p>
+        </div>
+      </a>
+    </header>
+
+    <article class="card" id="fallback">
+      <h2 class="page-title" style="margin-top:0">Page not found</h2>
+      <p class="missing-copy">That address does not match a page on this site. If you followed a proof link, it should look like a page under /p/ with an entry id.</p>
+    </article>
+
+    <div class="actions">
+      <a class="btn" href="/">Home</a>
+      <a class="btn-secondary" href="/get/">Get the app</a>
+    </div>
+
+    <footer class="legal">
+      <a href="https://github.com/promisesandpredictions/promises-and-predictions-legal/blob/main/privacy-policy.md">Privacy policy</a>
+    </footer>
+  </div>
+  <script>
+    (function () {
+      var path = location.pathname || '';
+      if (/^\/p\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/?$/.test(path)) {
+        var title = document.querySelector('#fallback .page-title');
+        var copy = document.querySelector('#fallback .missing-copy');
+        if (title) title.textContent = 'Opening the proof…';
+        if (copy) copy.textContent = 'Taking you to the proof page for this entry.';
+        document.title = 'Proof · Promises and Predictions';
+      }
+    })();
+  </script>
+  <noscript>
+    <p style="max-width:680px;margin:0 auto;padding:0 20px 24px;font-family:system-ui,sans-serif;font-size:0.9rem;">
+      If you followed a proof link, open <a href="/p/">/p/?id=</a> and paste the entry id from the address.
+    </p>
+  </noscript>
+</body>
+</html>
