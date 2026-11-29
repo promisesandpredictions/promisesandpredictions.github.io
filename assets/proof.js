@@ -2,6 +2,11 @@
  * Public proof page. Calls public.entry_proof with the publishable key.
  * Renders only the columns that RPC returns — never a username or author.
  * User-supplied text is assigned with textContent only (never innerHTML).
+ *
+ * The same script runs the verify pages (/v/p/ and /v/r/): it shows the
+ * entry, the public verification tally (rpc promise_verification_tally /
+ * prediction_verification_tally: counts only, never who verified) and an
+ * Open in app button. On /p/ and /r/ it adds a "Verify this" button.
  */
 (function () {
   'use strict';
@@ -67,6 +72,102 @@
     facebook: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1877F2" d="M22 12.07C22 6.5 17.52 2 12 2S2 6.5 2 12.07C2 17.09 5.66 21.24 10.44 22v-7.01H7.9v-2.92h2.54V9.85c0-2.51 1.49-3.89 3.77-3.89 1.09 0 2.24.2 2.24.2v2.47h-1.26c-1.24 0-1.63.77-1.63 1.56v1.87h2.78l-.44 2.92h-2.34V22C18.34 21.24 22 17.09 22 12.07z"/></svg>',
     x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.2 3h3l-6.6 7.5L21 21h-5.6l-4.4-5.8L6.4 21H3.3l7-8L3 3h5.7l4 5.3L17.2 3zm-1 16.2h1.7L7.9 4.7H6.1l10.1 14.5z"/></svg>',
   };
+
+  const SITE_ORIGIN = 'https://promisesandpredictions.github.io';
+  const APP_PACKAGE = 'com.promisesandpredictions.promises_and_predictions';
+  const VERIFY_MODE = /^\/v\/(p|r)(\/|$)/.test(location.pathname);
+
+  const MOCK_TALLY = { prediction: { right_count: 3, wrong_count: 1, too_early: 2, total: 6 },
+                       promise: { kept: 4, broken: 1, too_early: 1, total: 6 } };
+
+  /** /v/p/<id> for promises, /v/r/<id> for predictions. */
+  function verifyPath(type, id) {
+    return '/v/' + (type === 'promise' ? 'p' : 'r') + '/' + encodeURIComponent(id);
+  }
+
+  /**
+   * Opens the app's Verify screen. On Android an intent:// link starts the
+   * app directly (falls back to /get/ when it is not installed); elsewhere
+   * the https App Link is used.
+   */
+  function openInAppHref(type, id) {
+    const path = verifyPath(type, id);
+    if (/Android/i.test(navigator.userAgent || '')) {
+      return 'intent://promisesandpredictions.github.io' + path +
+        '#Intent;scheme=https;package=' + APP_PACKAGE +
+        ';S.browser_fallback_url=' + encodeURIComponent(SITE_ORIGIN + '/get/') + ';end';
+    }
+    return SITE_ORIGIN + path;
+  }
+
+  async function fetchTally(type, id) {
+    if (mockMode() === 'verified') return MOCK_TALLY[type] || null;
+    const fn = type === 'promise' ? 'promise_verification_tally' : 'prediction_verification_tally';
+    const res = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + fn, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ p_entry_id: id }),
+    });
+    if (!res.ok) throw new Error('tally unavailable');
+    const data = await res.json();
+    return Array.isArray(data) ? (data[0] || null) : data;
+  }
+
+  /** Counts only (no names, no comments). */
+  function renderTally(type, tally) {
+    const isPromise = type === 'promise';
+    const article = el('article', { class: 'card tally-card', attrs: { style: 'margin-top: 16px;' } });
+    const top = el('div', { class: 'card-top' });
+    const chip = el('div', { class: 'type-chip' + (isPromise ? ' promise' : '') });
+    chip.appendChild(icon(isPromise ? SVG.handshake : SVG.sparkle));
+    chip.appendChild(el('span', { text: isPromise ? 'Promise verifications' : 'Prediction verifications' }));
+    top.appendChild(chip);
+    article.appendChild(top);
+    const rows = isPromise
+      ? [['Kept', 'kept'], ['Broken', 'broken'], ['Too early to tell', 'too_early']]
+      : [['Came true', 'right_count'], ['Wrong', 'wrong_count'], ['Too early to tell', 'too_early']];
+    const meta = el('div', { class: 'meta' });
+    if (!tally) {
+      meta.appendChild(el('p', { class: 'missing-copy', text: 'Verification counts are not available right now.' }));
+    } else {
+      rows.forEach(function (r) {
+        const row = el('div', { class: 'meta-row' });
+        row.appendChild(el('span', { class: 'k', text: r[0] }));
+        row.appendChild(el('span', { class: 'v', text: String(Number(tally[r[1]] || 0)) }));
+        meta.appendChild(row);
+      });
+      const total = Number(tally.total || 0);
+      meta.appendChild(el('p', { class: 'hint', text: total === 0
+        ? 'No one has verified this yet. Open it in the app to be the first.'
+        : (total === 1 ? '1 person has' : total + ' people have') + ' verified this in the app. Verifiers are not named.' }));
+    }
+    article.appendChild(meta);
+    return article;
+  }
+
+  /** Proof pages: "Verify this" + Get the app. Verify pages: Open in app + Get the app. */
+  function setActions(row, id) {
+    const actions = document.getElementById('actions');
+    if (!actions) return;
+    const posted = row && (row.is_posted === true || row.is_posted === 'true') && row.type;
+    const nodes = [];
+    if (posted && VERIFY_MODE) {
+      nodes.push(el('a', { class: 'btn', href: openInAppHref(row.type, id), id: 'open-in-app', text: 'Open in app to verify' }));
+      nodes.push(el('a', { class: 'btn-secondary', href: '/get/', text: 'Get the app' }));
+      nodes.push(el('a', { class: 'btn-secondary', href: '/' + (row.type === 'promise' ? 'p' : 'r') + '/?id=' + encodeURIComponent(id), text: 'View proof' }));
+    } else if (posted) {
+      nodes.push(el('a', { class: 'btn', href: verifyPath(row.type, id), id: 'verify-this', text: 'Verify this' }));
+      nodes.push(el('a', { class: 'btn-secondary', href: '/get/', text: 'Get the app' }));
+    } else {
+      nodes.push(el('a', { class: 'btn', href: '/get/', text: 'Get the app' }));
+    }
+    actions.replaceChildren.apply(actions, nodes);
+  }
 
   function isUuid(value) {
     return typeof value === 'string' && UUID_RE.test(value.trim());
@@ -359,13 +460,21 @@
 
   function showRow(row) {
     const posted = row && (row.is_posted === true || row.is_posted === 'true');
+    const id = row && row.id;
     if (posted) {
       setMain(renderVerified(row));
-      document.title = 'Verified · Promises and Predictions';
+      document.title = (VERIFY_MODE ? 'Verify' : 'Verified') + ' · Promises and Predictions';
+      if (VERIFY_MODE && row.type) {
+        const main = document.getElementById('main');
+        fetchTally(row.type, id)
+          .then(function (t) { main.appendChild(renderTally(row.type, t)); })
+          .catch(function () { main.appendChild(renderTally(row.type, null)); });
+      }
     } else {
       setMain(renderMissing('missing'));
       document.title = 'Not found · Promises and Predictions';
     }
+    setActions(row, id);
     showActions(true);
   }
 

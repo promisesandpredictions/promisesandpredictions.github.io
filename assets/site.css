@@ -356,3 +356,10 @@ footer.legal a:hover { color: var(--primary); }
   .lede { font-size: 1.2rem; }
   .actions .btn, .actions .btn-secondary { width: 100%; }
 }
+
+/* Verify pages: public tally card (counts only). */
+.tally-card .hint {
+  margin: 12px 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}

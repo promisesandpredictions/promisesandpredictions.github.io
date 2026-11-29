@@ -24,7 +24,7 @@
   <script>
     (function () {
       var path = location.pathname || '';
-      var m = path.match(/^\/(p|r)\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\/?$/);
+      var m = path.match(/^\/((?:v\/)?(?:p|r))\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\/?$/);
       if (!m) return;
       var params = new URLSearchParams(location.search);
       params.set('id', m[2].toLowerCase());
@@ -62,7 +62,7 @@
   <script>
     (function () {
       var path = location.pathname || '';
-      if (/^\/(p|r)\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/?$/.test(path)) {
+      if (/^\/(?:v\/)?(p|r)\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/?$/.test(path)) {
         var title = document.querySelector('#fallback .page-title');
         var copy = document.querySelector('#fallback .missing-copy');
         if (title) title.textContent = 'Opening the proof…';
