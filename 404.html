@@ -24,12 +24,12 @@
   <script>
     (function () {
       var path = location.pathname || '';
-      var m = path.match(/^\/p\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\/?$/);
+      var m = path.match(/^\/(p|r)\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\/?$/);
       if (!m) return;
       var params = new URLSearchParams(location.search);
-      params.set('id', m[1].toLowerCase());
+      params.set('id', m[2].toLowerCase());
       var q = params.toString();
-      location.replace('/p/' + (q ? '?' + q : '') + location.hash);
+      location.replace('/' + m[1] + '/' + (q ? '?' + q : '') + location.hash);
     })();
   </script>
 </head>
@@ -47,7 +47,7 @@
 
     <article class="card" id="fallback">
       <h2 class="page-title" style="margin-top:0">Page not found</h2>
-      <p class="missing-copy">That address does not match a page on this site. If you followed a proof link, it should look like a page under /p/ with an entry id.</p>
+      <p class="missing-copy">That address does not match a page on this site. If you followed a proof link, it should look like a page under /p/ or /r/ with an entry id.</p>
     </article>
 
     <div class="actions">
@@ -62,7 +62,7 @@
   <script>
     (function () {
       var path = location.pathname || '';
-      if (/^\/p\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/?$/.test(path)) {
+      if (/^\/(p|r)\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/?$/.test(path)) {
         var title = document.querySelector('#fallback .page-title');
         var copy = document.querySelector('#fallback .missing-copy');
         if (title) title.textContent = 'Opening the proof…';
@@ -73,7 +73,7 @@
   </script>
   <noscript>
     <p style="max-width:680px;margin:0 auto;padding:0 20px 24px;font-family:system-ui,sans-serif;font-size:0.9rem;">
-      If you followed a proof link, open <a href="/p/">/p/?id=</a> and paste the entry id from the address.
+      If you followed a proof link, open <a href="/p/">/p/?id=</a> (promises) or <a href="/r/">/r/?id=</a> (predictions) and paste the entry id from the address.
     </p>
   </noscript>
 </body>

@@ -192,8 +192,9 @@
     const params = new URLSearchParams(location.search);
     if (params.get('id')) return params.get('id').trim();
     const parts = location.pathname.replace(/\/+$/, '').split('/');
-    const pIndex = parts.lastIndexOf('p');
-    if (pIndex >= 0 && parts[pIndex + 1]) return parts[pIndex + 1];
+    for (let i = 0; i < parts.length; i++) {
+      if ((parts[i] === 'p' || parts[i] === 'r') && parts[i + 1]) return parts[i + 1];
+    }
     return null;
   }
 
