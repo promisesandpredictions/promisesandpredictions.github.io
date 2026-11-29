@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.promisesandpredictions.promises_and_predictions",
+      "sha256_cert_fingerprints": [
+        "56:C7:03:E3:DE:4F:DB:23:63:94:56:A1:01:DB:88:6D:1D:AB:BE:AF:DE:F4:61:D3:48:80:BB:77:BC:82:84:62"
+      ]
+    }
+  }
+]
