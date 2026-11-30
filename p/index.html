@@ -24,7 +24,7 @@
   <link rel="icon" href="/assets/favicon.ico" sizes="any">
   <link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/assets/icon-256.png">
-  <link rel="stylesheet" href="/assets/site.css?v=3">
+  <link rel="stylesheet" href="/assets/site.css?v=4">
 </head>
 <body>
   <div class="page">
@@ -54,6 +54,19 @@
       <a href="https://github.com/promisesandpredictions/promises-and-predictions-legal/blob/main/privacy-policy.md">Privacy policy</a>
     </footer>
   </div>
-  <script src="/assets/proof.js?v=3" defer></script>
+  <script>
+    /* ES5 fallback: if proof.js never starts (blocked, failed to load, or too
+       new for this browser), replace the spinner with a message. */
+    setTimeout(function () {
+      if (window.__papProofStarted) return;
+      var m = document.getElementById('main');
+      if (!m) return;
+      m.innerHTML = '<article class="card"><h2 class="missing-title">This page could not load its checker</h2>' +
+        '<p class="missing-copy">Check your connection and reload. If it keeps happening, update your browser (Chrome or Samsung Internet) from the app store, or open the link in another browser.</p></article>';
+      var a = document.getElementById('actions');
+      if (a) a.hidden = false;
+    }, 15000);
+  </script>
+  <script src="/assets/proof.js?v=4" defer></script>
 </body>
 </html>

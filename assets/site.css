@@ -37,6 +37,8 @@ body {
 }
 
 .page {
+  width: calc(100% - 40px);
+  max-width: 680px;
   width: min(680px, calc(100% - 40px));
   margin: 0 auto;
   padding: 28px 0 48px;
@@ -98,10 +100,12 @@ header.brand .tag {
 }
 .badge svg { width: 18px; height: 18px; flex: 0 0 auto; }
 .badge-verified {
+  background: #DCEBEC;
   background: color-mix(in srgb, var(--trust-teal) 14%, white);
   color: var(--trust-teal);
 }
 .badge-missing {
+  background: #F3E6E8;
   background: color-mix(in srgb, var(--primary) 12%, white);
   color: var(--primary);
 }
@@ -271,10 +275,11 @@ header.brand .tag {
   cursor: pointer;
   color: var(--primary);
   background: transparent;
+  border: 1px solid #CFA9B0;
   border: 1px solid color-mix(in srgb, var(--primary) 45%, white);
   text-decoration: none;
 }
-.btn-secondary:hover { background: color-mix(in srgb, var(--primary) 8%, white); }
+.btn-secondary:hover { background: #F7EDEE; background: color-mix(in srgb, var(--primary) 8%, white); }
 
 footer.legal {
   margin-top: 28px;
@@ -348,7 +353,7 @@ footer.legal a:hover { color: var(--primary); }
 }
 
 @media (max-width: 480px) {
-  .page { width: min(680px, calc(100% - 32px)); padding: 20px 0 36px; }
+  .page { width: calc(100% - 32px); max-width: 680px; width: min(680px, calc(100% - 32px)); padding: 20px 0 36px; }
   header.brand img { width: 56px; height: 56px; border-radius: 14px; }
   .card { padding: 22px 20px 20px; }
   .entry-text { font-size: 1.3rem; }
@@ -362,4 +367,9 @@ footer.legal a:hover { color: var(--primary); }
   margin: 12px 0 0;
   font-size: 0.85rem;
   color: var(--muted);
+}
+
+/* Browsers without flex gap (Chrome < 84): space the action buttons. */
+@supports not (aspect-ratio: 1 / 1) {
+  .actions > * { margin: 0 12px 12px 0; }
 }

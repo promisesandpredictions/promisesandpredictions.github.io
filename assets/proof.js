@@ -11,6 +11,19 @@
 (function () {
   'use strict';
 
+  // Seen by the inline fallback in each page: the script parsed and started.
+  window.__papProofStarted = true;
+
+  /*
+   * Browser support: written for ES2017 and the DOM/Intl APIs of Chrome 61+
+   * (old Samsung Internet / Android WebView included). Do not use
+   * replaceChildren, optional chaining, ??, AbortSignal.timeout or
+   * Intl timeZoneName 'shortOffset' here: older phones throw on them and the
+   * page would stay on "Checking this record…".
+   */
+  const REQUEST_TIMEOUT_MS = 12000;
+  const WATCHDOG_MS = 20000;
+
   const SUPABASE_URL = 'https://sycdxxcdnwgizdyvvnzd.supabase.co';
   const SUPABASE_ANON_KEY = 'sb_publishable_q8SRgH_BWiV2FNoJmAAFBA_-Ih9bX6T';
 
@@ -103,18 +116,7 @@
   async function fetchTally(type, id) {
     if (mockMode() === 'verified') return MOCK_TALLY[type] || null;
     const fn = type === 'promise' ? 'promise_verification_tally' : 'prediction_verification_tally';
-    const res = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + fn, {
-      method: 'POST',
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify({ p_entry_id: id }),
-    });
-    if (!res.ok) throw new Error('tally unavailable');
-    const data = await res.json();
+    const data = await rpc(fn, { p_entry_id: id });
     return Array.isArray(data) ? (data[0] || null) : data;
   }
 
@@ -166,7 +168,8 @@
     } else {
       nodes.push(el('a', { class: 'btn', href: '/get/', text: 'Get the app' }));
     }
-    actions.replaceChildren.apply(actions, nodes);
+    clearChildren(actions);
+    nodes.forEach(function (n) { actions.appendChild(n); });
   }
 
   function isUuid(value) {
@@ -203,17 +206,36 @@
   function parseInstant(value) {
     if (!value) return null;
     const d = new Date(value);
-    return Number.isNaN(d.getTime()) ? null : d;
+    return isNaN(d.getTime()) ? null : d;
   }
 
+  /** Date parts via Intl; {} when this browser's Intl cannot do it. */
   function partsFor(date, timeZone, options) {
-    const fmt = new Intl.DateTimeFormat(undefined, Object.assign({ timeZone: timeZone }, options));
     const map = {};
-    fmt.formatToParts(date).forEach(function (p) { map[p.type] = p.value; });
+    try {
+      const opts = Object.assign({}, options);
+      if (timeZone) opts.timeZone = timeZone;
+      const fmt = new Intl.DateTimeFormat(undefined, opts);
+      if (typeof fmt.formatToParts !== 'function') return map;
+      fmt.formatToParts(date).forEach(function (p) { map[p.type] = p.value; });
+    } catch (e) { /* unsupported option or Intl: caller falls back */ }
     return map;
   }
 
-  function pad(n) { return String(n).padStart(2, '0'); }
+  function pad(n) { n = String(n); return n.length < 2 ? '0' + n : n; }
+
+  /** Viewer's UTC offset, e.g. "UTC+11" or "UTC+5:30" (no Intl needed). */
+  function utcOffsetLabel(date) {
+    const mins = -date.getTimezoneOffset();
+    const sign = mins < 0 ? '-' : '+';
+    const abs = Math.abs(mins);
+    const h = Math.floor(abs / 60);
+    const m = abs % 60;
+    return 'UTC' + sign + h + (m ? ':' + pad(m) : '');
+  }
+
+  const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+    'August', 'September', 'October', 'November', 'December'];
 
   /** Local time for the viewer, plus a UTC line. */
   function formatRecorded(value) {
@@ -224,15 +246,24 @@
       hour: 'numeric', minute: '2-digit', hour12: true,
       timeZoneName: 'short',
     });
-    const offsetParts = partsFor(d, undefined, {
-      hour: 'numeric', timeZoneName: 'shortOffset',
-    });
     const utc = partsFor(d, 'UTC', {
       year: 'numeric', month: 'long', day: 'numeric',
       hour: 'numeric', minute: '2-digit', hourCycle: 'h23',
       timeZoneName: 'short',
     });
-    const offset = (offsetParts.timeZoneName || '').replace(/^GMT/, 'UTC') || 'UTC';
+    const offset = utcOffsetLabel(d);
+    if (!local.day || !local.hour || !utc.day || !utc.hour) {
+      // Intl missing or limited: plain numeric fallback.
+      const h12 = d.getHours() % 12 || 12;
+      const lt = h12 + ':' + pad(d.getMinutes()) + (d.getHours() < 12 ? ' am' : ' pm');
+      return {
+        headline: d.getDate() + ' ' + MONTH_NAMES[d.getMonth()] + ' ' + d.getFullYear(),
+        time: lt + ' ' + offset,
+        short: lt + ' ' + offset,
+        utc: pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ' UTC on ' +
+          d.getUTCDate() + ' ' + MONTH_NAMES[d.getUTCMonth()] + ' ' + d.getUTCFullYear(),
+      };
+    }
     const period = local.dayPeriod ? ' ' + local.dayPeriod.toLowerCase() : '';
     const localTime = local.hour + ':' + local.minute + period;
     const zone = local.timeZoneName || '';
@@ -306,23 +337,66 @@
     return null;
   }
 
-  async function fetchEntryProof(id) {
-    const res = await fetch(SUPABASE_URL + '/rest/v1/rpc/entry_proof', {
-      method: 'POST',
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify({ p_entry_id: id }),
+  /**
+   * POSTs JSON to a Supabase RPC with the publishable key. Always settles:
+   * rejects on network/CORS errors, non-2xx answers and after
+   * REQUEST_TIMEOUT_MS. Uses XMLHttpRequest when fetch is missing.
+   */
+  function rpc(fn, body) {
+    const url = SUPABASE_URL + '/rest/v1/rpc/' + fn;
+    const payload = JSON.stringify(body);
+    const headers = {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    };
+    return new Promise(function (resolve, reject) {
+      let done = false;
+      function finish(ok, value) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        (ok ? resolve : reject)(value);
+      }
+      let abort = null;
+      const timer = setTimeout(function () {
+        if (abort) { try { abort(); } catch (e) { /* ignore */ } }
+        finish(false, new Error('timeout'));
+      }, REQUEST_TIMEOUT_MS);
+
+      if (typeof window.fetch === 'function') {
+        const opts = { method: 'POST', headers: headers, body: payload, cache: 'no-store' };
+        if (typeof window.AbortController === 'function') {
+          const ctrl = new AbortController();
+          opts.signal = ctrl.signal;
+          abort = function () { ctrl.abort(); };
+        }
+        window.fetch(url, opts).then(function (res) {
+          if (!res.ok) {
+            const err = new Error('HTTP ' + res.status);
+            err.status = res.status;
+            throw err;
+          }
+          return res.json();
+        }).then(function (data) { finish(true, data); }, function (err) { finish(false, err); });
+      } else {
+        const xhr = new XMLHttpRequest();
+        abort = function () { xhr.abort(); };
+        xhr.open('POST', url, true);
+        Object.keys(headers).forEach(function (k) { xhr.setRequestHeader(k, headers[k]); });
+        xhr.onload = function () {
+          if (xhr.status < 200 || xhr.status >= 300) { finish(false, new Error('HTTP ' + xhr.status)); return; }
+          try { finish(true, JSON.parse(xhr.responseText)); } catch (e) { finish(false, e); }
+        };
+        xhr.onerror = function () { finish(false, new Error('network')); };
+        xhr.send(payload);
+      }
     });
-    if (!res.ok) {
-      const err = new Error('The records could not be checked.');
-      err.status = res.status;
-      throw err;
-    }
-    const data = await res.json();
+  }
+
+  async function fetchEntryProof(id) {
+    const data = await rpc('entry_proof', { p_entry_id: id });
     const row = Array.isArray(data) ? data[0] : data;
     if (!row) return { id: id, is_posted: false };
     return row;
@@ -453,9 +527,44 @@
     if (actions) actions.hidden = !visible;
   }
 
+  function clearChildren(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
   function setMain(node) {
     const main = document.getElementById('main');
-    main.replaceChildren(node);
+    clearChildren(main);
+    main.appendChild(node);
+  }
+
+  function isLoading() {
+    return !!document.querySelector('#main .loading');
+  }
+
+  /** Last resort: something in this browser threw. Never leave the spinner. */
+  function showFatal() {
+    try {
+      const article = el('article', { class: 'card' });
+      const badge = el('div', { class: 'badge badge-missing' });
+      badge.appendChild(icon(SVG.missing));
+      badge.appendChild(el('span', { text: "Couldn't check" }));
+      article.appendChild(badge);
+      article.appendChild(el('h2', { class: 'missing-title', text: "This page couldn't finish checking the record" }));
+      article.appendChild(el('p', { class: 'missing-copy', text: 'Try again. If it keeps happening, update your browser (Chrome or Samsung Internet) from the app store, or open the link in another browser.' }));
+      const btn = el('button', { class: 'btn-secondary', type: 'button', text: 'Try again', attrs: { style: 'margin-top: 18px;' } });
+      btn.addEventListener('click', function () { location.reload(); });
+      article.appendChild(btn);
+      setMain(article);
+      const actions = document.getElementById('actions');
+      if (actions) {
+        clearChildren(actions);
+        actions.appendChild(el('a', { class: 'btn', href: '/get/', text: 'Get the app' }));
+        actions.hidden = false;
+      }
+    } catch (e) {
+      const main = document.getElementById('main');
+      if (main) main.textContent = "This page couldn't finish checking the record. Please update your browser or try another one.";
+    }
   }
 
   function showRow(row) {
@@ -505,15 +614,29 @@
       return;
     }
 
+    let row;
     try {
-      const row = await fetchEntryProof(id);
-      showRow(row);
+      row = await fetchEntryProof(id);
     } catch (err) {
       setMain(renderError(loadProof));
       document.title = 'Proof · Promises and Predictions';
       showActions(true);
+      return;
+    }
+    try {
+      showRow(row);
+    } catch (err) {
+      showFatal(); // a rendering problem in this browser, not the network
     }
   }
 
-  loadProof();
+  window.addEventListener('error', function () { if (isLoading()) showFatal(); });
+  window.addEventListener('unhandledrejection', function () { if (isLoading()) showFatal(); });
+  setTimeout(function () { if (isLoading()) showFatal(); }, WATCHDOG_MS);
+
+  try {
+    loadProof().catch(function () { showFatal(); });
+  } catch (e) {
+    showFatal();
+  }
 })();
